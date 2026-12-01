@@ -4,7 +4,8 @@
 
 > 两个程序都提示"保存失败"，我们能验证，哪个保住了用户原来的文件。
 
-**状态**：框架已确认，处于环境准备阶段，工具代码尚未开始。
+**状态**：核心代码已落地（用例模型、取证、判定、runner、LD_PRELOAD 注入器、校准集）。
+Python 侧 30 个测试在本机通过；C 侧（shim 与校准集）尚未编译，等 Linux 环境。
 
 ## 它做什么
 
@@ -14,33 +15,57 @@
 ## 目录
 
 ```
-docs/            框架、环境、验收口径
-  framework.md   命题、范围、判定模型、故障矩阵、校准集、指标、排期
-  env.md         环境现状、目标拓扑、安装步骤、验收清单
-cases/           用例定义（TOML）与字段说明
-calibrations/    已知良好/已知有缺陷的参考实现规格（待实现）
-scripts/         环境自检等辅助脚本
-.venv/           本地开发虚拟环境（不入库）
+eulersave/           Python 核心
+  case.py            用例 TOML 加载与校验
+  evidence.py        文件四态取证（A / B / 其它 / 不存在）
+  verdict.py         提交时刻判定矩阵
+  runner.py          单次实验编排：准备目录、注入、取证、判定
+  report.py          汇总与 Markdown/JSON 报告
+  cli.py             run / replay / report / check
+  adapters/          vim、校准集
+shim/                LD_PRELOAD 注入器（C）
+calibrations/        G1 + B1–B4 参考实现（C）
+tests/               Python 测试（30 个）
+cases/               用例与 fixtures
+docs/                framework.md / env.md
+scripts/             环境自检、虚机辅助
 ```
-
-## 目标平台
-
-- 验证平台：openEuler 24.03 LTS（x86_64），ext4 为主、xfs 抽测
-- 开发平台：WSL2 Linux（工具本身是 Linux 用户态程序，依赖 LD_PRELOAD）
-- 掉电实验：QEMU + openEuler 镜像，`cache=unsafe`
 
 ## 快速开始
 
 ```bash
-# 环境就绪后
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements-dev.txt
-python -m unittest discover -s tests
+python -m pytest -q tests          # 纯 Python，本机即可
+make -C shim                       # Linux：产出 build/libpreload.so
+make -C calibrations               # Linux：产出 calibrations/bin/*
+python -m eulersave.cli check --case cases/example/vim-kill-p5.toml
+python -m eulersave.cli run --case cases/example/vim-kill-p5.toml \
+       --shim build/libpreload.so --workdir .eulersave-runs
+python -m eulersave.cli report --results .eulersave-runs/*/result.json --out report.md
 ```
 
-Windows 侧自检：
+`replay` 用记录下来的证据离线复算判定，供评委复核：
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\check_env.ps1
+```bash
+python -m eulersave.cli replay --case cases/example/vim-kill-p5.toml \
+       --result .eulersave-runs/vim-kill-p5.00/result.json
 ```
+
+## 判定规则
+
+以"应用是否已承诺保存成功"为界：
+
+| 故障时刻 | 已承诺 | 磁盘状态 | 判定 |
+|---|---|---|---|
+| 提交前 | 否 | 完整 A | 通过 |
+| 提交前 | 否 | 完整 B | 通过 |
+| 提交前 | 否 | 其它 / 不存在 | 失败 |
+| 提交后 | 是 | 完整 B | 通过 |
+| 提交后 | 是 | 完整 A | 失败（持久性违约） |
+
+完整定义见 `docs/framework.md`。
+
+## 目标平台
+
+- 验证平台：openEuler 24.03 LTS（x86_64），ext4 为主、xfs 抽测
+- 开发平台：WSL2 或 QEMU 虚机（工具是 Linux 用户态程序，依赖 LD_PRELOAD）
+- 掉电实验：QEMU + openEuler 镜像，`cache=unsafe`

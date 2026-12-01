@@ -7,7 +7,12 @@ __pycache__/
 # 运行产物
 evidence/
 data/
+.eulersave-runs/
 *.log
+
+# 构建产物
+build/
+calibrations/bin/
 
 # 虚拟机与镜像（不要入库）
 *.img
