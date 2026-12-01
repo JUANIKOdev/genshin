@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 运行产物
+evidence/
+data/
+*.log
+
+# 虚拟机与镜像（不要入库）
+*.img
+*.qcow2
+*.iso
+
+# 编辑器
+.vscode/
+.idea/

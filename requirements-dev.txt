@@ -1,0 +1,2 @@
+# 开发期依赖（核心逻辑零依赖：tomllib / unittest / hashlib 均为标准库）
+pytest>=8.0

@@ -1,0 +1,31 @@
+# 示例用例：vim 原子保存，在 rename 之后、目录 fsync 之前被杀
+# 说明：应用集尚未最终确认，此文件只用于说明 schema 写法。
+id = "vim-kill-p5"
+title = "vim 覆盖保存时，在 rename 之后、目录 fsync 之前被 kill"
+repeat = 5
+
+[app]
+name = "vim"
+version = "9.1"
+adapter = "vim_headless"
+trigger = "vim -Nu NONE -n -es {target} -c 'normal! G' -c 'normal! oEulerSave' -c 'wq'"
+commit_signal = "api_return"   # vim 正常退出码 0 视为已承诺
+
+[target]
+path = "doc.txt"
+initial_file = "fixtures/doc.A.txt"
+new_file = "fixtures/doc.B.txt"
+
+[fault]
+type = "kill"
+point = "P5"
+
+[env]
+os = "openEuler 24.03 LTS"
+fs = "ext4"
+mount_opts = "data=ordered,barrier=1"
+cache_mode = "n/a"
+
+[expect]
+pre_commit = ["A", "B"]
+post_commit = ["B"]
