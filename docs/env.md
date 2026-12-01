@@ -7,7 +7,8 @@
 | 项 | 状态 | 说明 |
 |---|---|---|
 | Git | ✅ 2.56.1 | `C:\Program Files\Git\cmd\git.exe` |
-| Python | ✅ 3.12.14 | 运行时自带，pip 26.2.1，`venv` 可用 |
+| Python | ⚠️ 可用但命令是占位符 | `python` / `python3` 指向应用商店存根；真正可用的是 DSH 自带解释器 3.12.14，见下方"本机专用说明" |
+| venv | ✅ 已创建 | `.venv/`，用 `--without-pip` 创建（离线），pip 待联网补 |
 | 标准库 | ✅ | `tomllib` / `unittest` / `hashlib` 均可用，核心逻辑可零依赖 |
 | pytest | ❌ | 未安装，且当前 shell 无法联网，装不了 |
 | WSL | ⚠️ 只有 `wsl.exe` | 无任何已安装发行版，`wsl --status` 提示需 `wsl --install` |
@@ -16,6 +17,27 @@
 | 出站网络（本 shell） | ❌ | `github.com` 被解析到 `127.0.0.1`，`git ls-remote` 失败 |
 
 > 结论：本机只能做"离线可完成"的部分；所有下载与安装需要你在**普通终端（管理员）**里执行。
+
+### 本机专用说明
+
+`python` / `python3` 指向应用商店占位符，直接执行没有输出。本机实际可用的解释器是：
+
+```
+C:\Users\35201\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe
+```
+
+自检脚本支持用环境变量指定：
+
+```powershell
+$env:EULERSAVE_PYTHON = "C:\Users\35201\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe"
+powershell -ExecutionPolicy Bypass -File scripts\check_env.ps1
+```
+
+`.venv` 已用 `python -m venv --without-pip .venv` 创建（离线可完成）；等能联网后再补：
+
+```powershell
+& $env:EULERSAVE_PYTHON -m ensurepip --upgrade
+```
 
 ## 2. 目标拓扑（三层）
 

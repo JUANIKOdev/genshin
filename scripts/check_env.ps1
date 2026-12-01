@@ -18,14 +18,30 @@ if ($git) {
     Add-Row 'git' 'FAIL' 'not installed'
 }
 
-# python
-$py = Get-Command python
-$pyver = ''
-if ($py) { $pyver = (& python -V 2>&1 | Out-String).Trim() }
-if ($py -and $pyver -match 'Python 3') {
-    Add-Row 'python' 'PASS' $pyver
+# python: skip Store stubs, allow EULERSAVE_PYTHON override
+$pyCandidates = @()
+if ($env:EULERSAVE_PYTHON) { $pyCandidates += $env:EULERSAVE_PYTHON }
+$pyCandidates += @('python', 'python3')
+
+$pyOk = $null
+$pyVer = ''
+foreach ($c in $pyCandidates) {
+    if (-not $c) { continue }
+    $cmd = Get-Command $c -ErrorAction SilentlyContinue
+    if (-not $cmd) { continue }
+    if ($cmd.Source -match 'WindowsApps') { continue }
+    $out = (& $c -V 2>&1 | Out-String).Trim()
+    if ($out -match 'Python 3\.') { $pyOk = $c; $pyVer = $out; break }
+}
+if (-not $pyOk) {
+    $out = (& py -3 -V 2>&1 | Out-String).Trim()
+    if ($out -match 'Python 3\.') { $pyOk = 'py -3'; $pyVer = $out }
+}
+
+if ($pyOk) {
+    Add-Row 'python' 'PASS' "$pyVer ($pyOk)"
 } else {
-    Add-Row 'python' 'FAIL' 'no usable Python 3 (Store stub does not count)'
+    Add-Row 'python' 'FAIL' 'no usable Python 3; set EULERSAVE_PYTHON to an interpreter path'
 }
 
 # local venv
@@ -73,26 +89,33 @@ try {
     Add-Row 'disk C:' 'WARN' 'unavailable'
 }
 
-# outbound network to GitHub
+# outbound network to GitHub: DNS sinkhole check first, then TCP
 try {
-    $client = [System.Net.Sockets.TcpClient]::new()
-    $iar = $client.BeginConnect('github.com', 443, $null, $null)
-    $ok = $iar.AsyncWaitHandle.WaitOne(3000)
-    if ($ok -and $client.Connected) {
-        Add-Row 'github:443' 'PASS' 'TCP reachable'
+    $addrs = @([System.Net.Dns]::GetHostAddresses('github.com') | ForEach-Object { $_.IPAddressToString })
+    if ($addrs.Count -eq 0) {
+        Add-Row 'github' 'WARN' 'DNS resolution failed'
+    } elseif ($addrs -contains '127.0.0.1' -or $addrs -contains '::1') {
+        Add-Row 'github' 'WARN' 'DNS sinkholed to loopback; outbound blocked in this shell'
     } else {
-        Add-Row 'github:443' 'WARN' 'unreachable from this shell (expected if sandboxed)'
+        $client = [System.Net.Sockets.TcpClient]::new()
+        $iar = $client.BeginConnect('github.com', 443, $null, $null)
+        $ok = $iar.AsyncWaitHandle.WaitOne(3000)
+        if ($ok -and $client.Connected) {
+            Add-Row 'github' 'PASS' ('TCP reachable: ' + ($addrs -join ','))
+        } else {
+            Add-Row 'github' 'WARN' 'TCP unreachable'
+        }
+        $client.Close()
     }
-    $client.Close()
 } catch {
-    Add-Row 'github:443' 'WARN' 'unreachable'
+    Add-Row 'github' 'WARN' 'check failed'
 }
 
 $rows | Format-Table -AutoSize
 
-$pass = ($rows | Where-Object { $_.Status -eq 'PASS' }).Count
-$warn = ($rows | Where-Object { $_.Status -eq 'WARN' }).Count
-$fail = ($rows | Where-Object { $_.Status -eq 'FAIL' }).Count
+$pass = @($rows | Where-Object { $_.Status -eq 'PASS' }).Count
+$warn = @($rows | Where-Object { $_.Status -eq 'WARN' }).Count
+$fail = @($rows | Where-Object { $_.Status -eq 'FAIL' }).Count
 Write-Host ""
 Write-Host ("PASS {0} / WARN {1} / FAIL {2}" -f $pass, $warn, $fail)
 if ($fail -gt 0) { exit 1 } else { exit 0 }
